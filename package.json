@@ -54,5 +54,7 @@
   "lint-staged": {
     "projects.json": "npm run validate:projects",
     "*.html": "npx htmlhint"
+    "prettier": "^3.8.3",
+    "serve": "^14.2.6"
   }
 }
