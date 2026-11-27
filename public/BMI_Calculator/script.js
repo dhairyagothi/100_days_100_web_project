@@ -3,6 +3,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
   const canvas = document.getElementById("bg");
+  if (!canvas) return;
   const ctx = canvas.getContext("2d");
 
   const PARTICLE_COUNT = 120;
@@ -167,7 +168,7 @@ const resultsSection = document.getElementById("resultsSection");
 const errorBox = document.getElementById("errorBox");
 
 /* =========================================================
-   BMI HISTORY STORAGE  (fixed: stores full objects)
+   BMI HISTORY STORAGE
 ========================================================= */
 
 const BMI_HISTORY_KEY = "bmi_history_v2";
@@ -191,7 +192,6 @@ function pushToHistory(bmi, weight) {
     bmi: parseFloat(bmi),
     weight: parseFloat(weight.toFixed(1)),
   });
-  // Keep last 20 entries
   if (history.length > 20) history.shift();
   saveHistory(history);
   return history;
@@ -201,207 +201,127 @@ function pushToHistory(bmi, weight) {
    ACTIVE GOAL STATE
 ========================================================= */
 
-let activeGoal = null; // "lose" | "maintain" | "gain"
-let lastBMICategory = null; // stored after each calculation
-let lastCaloriesBase = 0; // base calories from BMI category
+let activeGoal = null; 
+let lastBMICategory = null; 
+let lastCaloriesBase = 0; 
 
 /* =========================================================
-   BMI CHART  (rebuilt from history on load)
+   BMI CHART INITIALIZATION
 ========================================================= */
 
-const ctx = document.getElementById("bmiChart");
+let bmiChart = null; // Store chart globally if it creates successfully
 
-const bmiChart = new Chart(ctx, {
-  type: "line",
-  data: {
-    labels: [],
-    datasets: [
-      {
-        label: "BMI Progress",
-        data: [],
-        borderWidth: 3,
-        tension: 0.4,
-        fill: true,
-        backgroundColor: "rgba(99,102,241,0.15)",
-        borderColor: "#6366f1",
-        pointBackgroundColor: "#6366f1",
-        pointRadius: 5,
-        pointHoverRadius: 7,
+if (typeof Chart !== "undefined") {
+  const bmiCanvas = document.getElementById("bmiChart");
+
+  if (bmiCanvas) {
+    const ctx = bmiCanvas.getContext("2d");
+
+    bmiChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "BMI Progress",
+            data: [],
+            borderWidth: 3,
+            tension: 0.4,
+            fill: true,
+            backgroundColor: "rgba(99,102,241,0.15)",
+            borderColor: "#6366f1",
+            pointBackgroundColor: "#6366f1",
+            pointRadius: 5,
+            pointHoverRadius: 7,
+          },
+        ],
       },
-    ],
-  },
-  options: {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        labels: {
-          color: "#111",
-          font: { size: 14, weight: "600" },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: {
+              color: "#111",
+              font: { size: 14, weight: "600" },
+            },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => ` BMI: ${ctx.parsed.y}`,
+            },
+          },
+        },
+        scales: {
+          x: { ticks: { color: "#333" }, grid: { color: "rgba(0,0,0,0.08)" } },
+          y: {
+            beginAtZero: false,
+            ticks: { color: "#333" },
+            suggestedMin: 10,
+            suggestedMax: 40,
+            grid: { color: "rgba(0,0,0,0.08)" },
+          },
         },
       },
-      tooltip: {
-        callbacks: {
-          label: (ctx) => ` BMI: ${ctx.parsed.y}`,
-        },
-      },
-    },
-    scales: {
-      x: { ticks: { color: "#333" }, grid: { color: "rgba(0,0,0,0.08)" } },
-      y: {
-        beginAtZero: false,
-        ticks: { color: "#333" },
-        suggestedMin: 10,
-        suggestedMax: 40,
-        grid: { color: "rgba(0,0,0,0.08)" },
-      },
-    },
-    plugins_annotations: {},
-  },
-});
-
-function rebuildChart() {
-  const history = loadHistory();
-
-  if (history.length === 0) {
-    bmiChart.data.labels = ["No data yet"];
-    bmiChart.data.datasets[0].data = [null];
-    bmiChart.update();
-    return;
+    });
   }
-
-  // Pick up current theme primary color
-  const primary =
-    getComputedStyle(document.body).getPropertyValue("--primary").trim() ||
-    "#6366f1";
-
-  bmiChart.data.datasets[0].borderColor = primary;
-  bmiChart.data.datasets[0].pointBackgroundColor = primary;
-  bmiChart.data.datasets[0].backgroundColor = primary
-    .replace(")", ", 0.15)")
-    .replace("rgb", "rgba");
-
-  bmiChart.data.labels = history.map((e) => {
-    const d = new Date(e.date);
-    // Formats the date as "Jun 15", "Jun 16", etc.
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  });
-  bmiChart.data.datasets[0].data = history.map((e) => e.bmi);
-  bmiChart.update();
 }
 
-/* =========================================================
-   EVENT LISTENERS
-========================================================= */
-
-calculateBtn.addEventListener("click", calculateBMI);
-resetBtn.addEventListener("click", resetAll);
-
-/* =========================================================
-   CALCULATE BMI
-========================================================= */
-
-function calculateBMI() {
-  hideError();
-
-  let height = parseFloat(document.getElementById("height").value);
-  let weight = parseFloat(document.getElementById("weight").value);
-
-  const age = parseFloat(document.getElementById("age").value);
-  const gender = document.getElementById("gender").value;
-
-  const heightUnit = document.getElementById("heightUnit").value;
-  const weightUnit = document.getElementById("weightUnit").value;
-
-  /* ── Validation ── */
-  if (!height || !weight || height <= 0 || weight <= 0) {
-    showError("Please enter valid height and weight.");
-    return;
-  }
-
-  /* ── Unit conversions ── */
-  if (heightUnit === "ft") height = height * 30.48;
-  if (weightUnit === "lb") weight = weight * 0.453592;
-
-  if (height < 50 || height > 300) {
-    showError("Height seems unrealistic.");
-    return;
-  }
-  if (weight < 10 || weight > 500) {
-    showError("Weight seems unrealistic.");
-    return;
-  }
-
-  /* ── BMI ── */
-  const bmi = (weight / Math.pow(height / 100, 2)).toFixed(1);
-
-  bmiValue.innerText = bmi;
-  updateGauge(bmi);
-  resultsSection.classList.remove("hidden");
-
-  /* ── Healthy weight range ── */
-  const minWeight = (18.5 * Math.pow(height / 100, 2)).toFixed(1);
-  const maxWeight = (24.9 * Math.pow(height / 100, 2)).toFixed(1);
-  healthyWeight.innerText = `${minWeight} – ${maxWeight} kg`;
-
-  /* ── Water intake ── */
-  water.innerText = `${(weight * 0.033).toFixed(1)} Litres/day`;
-
-  /* ── Body fat estimation ── */
-  if (age && age > 0) {
-    const sexFactor = gender === "male" ? 1 : 0;
-    let bf = 1.2 * bmi + 0.23 * age - 10.8 * sexFactor - 5.4;
-    bf = Math.max(2, Math.min(bf, 65));
-    bodyFat.innerText = `${bf.toFixed(1)}%`;
-  } else {
-    bodyFat.innerText = "N/A";
+// ─── Height Field Toggling ───
+heightUnitEl.addEventListener("change", () => {
+    const cmContainer = document.getElementById("height-cm-container");
+    const ftInContainer = document.getElementById("height-ft-in-container");
+    
+    if (heightUnitEl.value === "feet") {
+        cmContainer.classList.add("hidden");
+        ftInContainer.classList.remove("hidden");
+    } else {
+        cmContainer.classList.remove("hidden");
+        ftInContainer.classList.add("hidden");
+    }
   }
 
   /* ── Reset lists & table ── */
-  dietPlan.innerHTML = "";
-  workoutPlan.innerHTML = "";
+  if (dietPlan) dietPlan.innerHTML = "";
+  if (workoutPlan) workoutPlan.innerHTML = "";
   clearActiveRows();
 
   /* ── Category logic ── */
   if (bmi < 18.5) {
     lastBMICategory = "underweight";
-    category.innerText = "Underweight";
-    categoryBadge.innerText = "⚠️ Underweight";
-    message.innerText =
-      "You should focus on gaining healthy weight with nutrient-rich foods.";
+    if (category) category.innerText = "Underweight";
+    if (categoryBadge) categoryBadge.innerText = "⚠️ Underweight";
+    if (message) message.innerText = "You should focus on gaining healthy weight with nutrient-rich foods.";
     lastCaloriesBase = 2650;
     setCategoryColor("#f39c12");
     activateRow("underweight-row");
   } else if (bmi < 25) {
     lastBMICategory = "normal";
-    category.innerText = "Normal";
-    categoryBadge.innerText = "✅ Healthy";
-    message.innerText =
-      "Great! Maintain your healthy lifestyle and stay active.";
+    if (category) category.innerText = "Normal";
+    if (categoryBadge) categoryBadge.innerText = "✅ Healthy";
+    if (message) message.innerText = "Great! Maintain your healthy lifestyle and stay active.";
     lastCaloriesBase = 2200;
     setCategoryColor("#2ecc71");
     activateRow("normal-row");
   } else if (bmi < 30) {
     lastBMICategory = "overweight";
-    category.innerText = "Overweight";
-    categoryBadge.innerText = "📈 Overweight";
-    message.innerText =
-      "Focus on fat loss through exercise and a healthy diet.";
+    if (category) category.innerText = "Overweight";
+    if (categoryBadge) categoryBadge.innerText = "📈 Overweight";
+    if (message) message.innerText = "Focus on fat loss through exercise and a healthy diet.";
     lastCaloriesBase = 1850;
     setCategoryColor("#ff9800");
     activateRow("overweight-row");
   } else {
     lastBMICategory = "obese";
-    category.innerText = "Obese";
-    categoryBadge.innerText = "🚨 Obese";
-    message.innerText =
-      "Adopt healthier habits and consult a fitness expert if needed.";
+    if (category) category.innerText = "Obese";
+    if (categoryBadge) categoryBadge.innerText = "🚨 Obese";
+    if (message) message.innerText = "Adopt healthier habits and consult a fitness expert if needed.";
     lastCaloriesBase = 1650;
     setCategoryColor("#ff4d4d");
     activateRow("obese-row");
   }
 
-  /* ── Apply active goal overlay (or defaults) ── */
+  /* ── Apply active goal overlay ── */
   applyGoal(activeGoal);
 
   /* ── Save to history & update chart ── */
@@ -474,7 +394,6 @@ function applyGoal(goal) {
   const base = lastCaloriesBase;
 
   if (!goal || !base) {
-    // No goal selected — use BMI-category defaults
     setDefaultRecommendations();
     return;
   }
@@ -485,15 +404,19 @@ function applyGoal(goal) {
   const adjusted = base + cfg.calorieOffset;
   const low = adjusted - 100;
   const high = adjusted + 100;
-  calories.innerText = `${low} – ${high} kcal/day`;
+  if (calories) calories.innerText = `${low} – ${high} kcal/day`;
 
   // Diet plan
-  dietPlan.innerHTML = "";
-  addDiet(cfg.diet);
+  if (dietPlan) {
+    dietPlan.innerHTML = "";
+    addDiet(cfg.diet);
+  }
 
   // Workout plan
-  workoutPlan.innerHTML = "";
-  addWorkout(cfg.workout);
+  if (workoutPlan) {
+    workoutPlan.innerHTML = "";
+    addWorkout(cfg.workout);
+  }
 
   // Goal tip
   const tipEl = document.getElementById("goalTip");
@@ -507,24 +430,15 @@ function setDefaultRecommendations() {
   const tipEl = document.getElementById("goalTip");
   if (tipEl) tipEl.classList.add("hidden");
 
+  if (!calories) return; // Break if fields don't exist
+
   if (lastBMICategory === "underweight") {
     calories.innerText = "2500 – 2800 kcal/day";
     addDiet(["Milk & Dairy", "Eggs", "Bananas", "Nuts", "Peanut Butter"]);
-    addWorkout([
-      "Strength Training",
-      "Pushups",
-      "Squats",
-      "Resistance Training",
-    ]);
+    addWorkout(["Strength Training", "Pushups", "Squats", "Resistance Training"]);
   } else if (lastBMICategory === "normal") {
     calories.innerText = "2000 – 2400 kcal/day";
-    addDiet([
-      "Balanced Diet",
-      "Vegetables",
-      "Fruits",
-      "Protein",
-      "Whole Grains",
-    ]);
+    addDiet(["Balanced Diet", "Vegetables", "Fruits", "Protein", "Whole Grains"]);
     addWorkout(["Jogging", "Cycling", "Walking", "Yoga"]);
   } else if (lastBMICategory === "overweight") {
     calories.innerText = "1700 – 2000 kcal/day";
@@ -532,12 +446,7 @@ function setDefaultRecommendations() {
     addWorkout(["Running", "HIIT", "Cardio", "Cycling"]);
   } else if (lastBMICategory === "obese") {
     calories.innerText = "1500 – 1800 kcal/day";
-    addDiet([
-      "Protein Rich Foods",
-      "Vegetables",
-      "Low Carb Meals",
-      "More Water",
-    ]);
+    addDiet(["Protein Rich Foods", "Vegetables", "Low Carb Meals", "More Water"]);
     addWorkout(["Walking", "Swimming", "Cycling", "Light Cardio"]);
   }
 }
@@ -545,69 +454,63 @@ function setDefaultRecommendations() {
 function selectGoal(goal) {
   activeGoal = goal;
 
-  // Update button states
   document.querySelectorAll(".goal-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.goal === goal);
   });
 
-  // If a BMI has already been calculated, re-apply
   if (lastBMICategory) {
-    dietPlan.innerHTML = "";
-    workoutPlan.innerHTML = "";
+    if (dietPlan) dietPlan.innerHTML = "";
+    if (workoutPlan) workoutPlan.innerHTML = "";
     applyGoal(activeGoal);
   }
 }
 
-/* =========================================================
-   UPDATE GAUGE
-========================================================= */
+// ─── Calculate Button Click ───
+btn.addEventListener("click", () => {
+    clearError();
 
-function updateGauge(bmi) {
-  const degree = Math.min((bmi / 40) * 360, 360);
-  gauge.style.background = `conic-gradient(
-    var(--primary) 0deg,
-    var(--primary) ${degree}deg,
-    rgba(255,255,255,0.12) ${degree}deg
-  )`;
-}
+    const hUnit = heightUnitEl.value;
+    const wUnit = weightUnitEl.value;
+    let w = parseFloat(weightInp.value);
 
-/* =========================================================
-   ADD DIET / WORKOUT ITEMS
-========================================================= */
+    let heightCm;
+    let heightDisplayStr;
 
-function addDiet(items) {
-  items.forEach((item) => {
-    const li = document.createElement("li");
-    li.innerText = item;
-    dietPlan.appendChild(li);
-  });
-}
-
-function addWorkout(items) {
-  items.forEach((item) => {
-    const li = document.createElement("li");
-    li.innerText = item;
-    workoutPlan.appendChild(li);
-  });
-}
-
-/* =========================================================
-   CATEGORY COLORS
-========================================================= */
-
-function setCategoryColor(color) {
-  categoryBadge.style.background = `${color}20`;
-  categoryBadge.style.color = color;
-}
+    if (hUnit === "feet") {
+        const ft = parseFloat(document.getElementById("height-ft").value);
+        const inc = parseFloat(document.getElementById("height-in").value || 0);
+        if (isNaN(ft) || ft <= 0) {
+            showError("Please enter a valid height in feet.");
+            return;
+        }
+        if (isNaN(inc) || inc < 0 || inc >= 12) {
+            showError("Invalid inches. Inches must be 0–11.");
+            return;
+        }
+        heightCm = ft * 30.48 + inc * 2.54;
+        heightDisplayStr = `${ft} ft ${inc} in`;
+    } else {
+        const hRaw = heightInp.value.trim();
+        heightCm = parseFloat(hRaw);
+        if (isNaN(heightCm) || heightCm <= 0) {
+            showError("Please enter a valid height in cm.");
+            return;
+        }
+        heightDisplayStr = `${heightCm} cm`;
+    }
 
 /* =========================================================
    ACTIVE TABLE ROW
 ========================================================= */
 
-function activateRow(id) {
-  const row = document.getElementById(id);
-  if (row) row.classList.add("active-row");
-}
+    if (isNaN(w) || w <= 0) {
+        showError("Please enter a valid weight.");
+        return;
+    }
+
+    let weightDisplayStr = wUnit === "lb" ? `${w} lb` : `${w} kg`;
+
+    if (wUnit === "lb") w *= 0.453592;
 
 function clearActiveRows() {
   document.querySelectorAll(".bmi-table tbody tr").forEach((row) => {
@@ -620,30 +523,31 @@ function clearActiveRows() {
 ========================================================= */
 
 function resetAll() {
-  document.getElementById("height").value = "";
-  document.getElementById("weight").value = "";
-  document.getElementById("age").value = "";
-  document.getElementById("gender").value = "male";
+  if(document.getElementById("height")) document.getElementById("height").value = "";
+  if(document.getElementById("weight")) document.getElementById("weight").value = "";
+  if(document.getElementById("age")) document.getElementById("age").value = "";
+  if(document.getElementById("gender")) document.getElementById("gender").value = "male";
 
-  bmiValue.innerText = "0";
-  category.innerText = "Your Category";
-  categoryBadge.innerText = "Healthy";
-  message.innerText = "Your health insights will appear here.";
-  calories.innerText = "0 kcal/day";
-  water.innerText = "0 Litres/day";
-  healthyWeight.innerText = "0 – 0 kg";
-  bodyFat.innerText = "0%";
+  if (bmiValue) bmiValue.innerText = "0";
+  if (category) category.innerText = "Your Category";
+  if (categoryBadge) categoryBadge.innerText = "Healthy";
+  if (message) message.innerText = "Your health insights will appear here.";
+  if (calories) calories.innerText = "0 kcal/day";
+  if (water) water.innerText = "0 Litres/day";
+  if (healthyWeight) healthyWeight.innerText = "0 – 0 kg";
+  if (bodyFat) bodyFat.innerText = "0%";
 
-  dietPlan.innerHTML = "";
-  workoutPlan.innerHTML = "";
+  if (dietPlan) dietPlan.innerHTML = "";
+  if (workoutPlan) workoutPlan.innerHTML = "";
 
-  gauge.style.background = `conic-gradient(var(--primary) 0deg, rgba(255,255,255,0.1) 0deg)`;
+  if (gauge) {
+    gauge.style.background = `conic-gradient(var(--primary) 0deg, rgba(255,255,255,0.1) 0deg)`;
+  }
 
-  resultsSection.classList.add("hidden");
+  if (resultsSection) resultsSection.classList.add("hidden");
   clearActiveRows();
   hideError();
 
-  // Reset goal state
   lastBMICategory = null;
   lastCaloriesBase = 0;
 
@@ -656,24 +560,25 @@ function resetAll() {
 ========================================================= */
 
 function showError(msg) {
+  if (!errorBox) return;
   errorBox.innerText = msg;
   errorBox.classList.remove("hidden");
 }
 
 function hideError() {
-  errorBox.classList.add("hidden");
+  if (errorBox) errorBox.classList.add("hidden");
 }
 
 /* =========================================================
    CHANGE THEME
 ========================================================= */
 
-function changeTheme(theme) {
-  document.body.className = theme;
-  localStorage.setItem("selectedTheme", theme);
-  // Small delay so CSS vars update first
-  setTimeout(rebuildChart, 50);
-}
+    // Highlight Reference Table Row
+    highlightCategoryRow(cat.label);
+
+    // Shows result sections
+    resultsEl.classList.remove("hidden");
+    resultsEl.style.display = "grid";
 
 /* =========================================================
    ON LOAD
@@ -683,8 +588,47 @@ window.addEventListener("DOMContentLoaded", () => {
   const savedTheme = localStorage.getItem("selectedTheme");
   if (savedTheme) document.body.className = savedTheme;
 
-  // Populate chart from saved history
-  rebuildChart();
+    // ─── Body Fat % Estimate (Deurenberg formula) ───
+    const age = parseFloat(document.getElementById("age").value);
+    const gender = document.getElementById("gender").value;
+    const bfSection = document.getElementById("bf-section");
+
+    if (!isNaN(age) && age >= 2 && age <= 120) {
+        // Deurenberg et al. (1991)
+        const sexFactor = gender === "male" ? 1 : 0;
+        let bodyFat = 1.2 * bmi + 0.23 * age - 10.8 * sexFactor - 5.4;
+        bodyFat = Math.round(bodyFat * 10) / 10;
+        bodyFat = Math.max(2, Math.min(bodyFat, 65)); // clamp to sane range
+
+        // Classify body fat %
+        const bfCat = getBodyFatCategory(bodyFat, gender);
+
+        // Update gauge
+        const CIRCUMFERENCE = 326.73; // 2 × π × 52
+        const fraction = Math.min(bodyFat / 60, 1); // 60% = full ring
+        const offset = CIRCUMFERENCE * (1 - fraction);
+        const arc = document.getElementById("bf-arc");
+        arc.style.strokeDashoffset = offset;
+        arc.style.stroke = bfCat.color;
+
+        document.getElementById("bf-pct").textContent = bodyFat.toFixed(1);
+
+        const badge = document.getElementById("bf-badge");
+        badge.textContent = bfCat.label;
+        badge.style.background = bfCat.bg;
+        badge.style.color = bfCat.color;
+
+        document.getElementById("bf-desc").textContent = bfCat.tip;
+
+        bfSection.classList.remove("hidden");
+        bfSection.style.display = "block";
+    } else {
+        bfSection.classList.add("hidden");
+        bfSection.style.display = "";
+    }
+
+    // Save to history
+    saveToHistory(bmiRounded, heightDisplayStr, weightDisplayStr, cat.label);
 });
 
 /* =========================================================
@@ -692,20 +636,222 @@ window.addEventListener("DOMContentLoaded", () => {
 ========================================================= */
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") calculateBMI();
+  // Only execute calculation if user hits enter while typing in BMI fields
+  if (e.key === "Enter" && document.getElementById("height")) {
+    calculateBMI();
+  }
 });
 
 // Controls the custom + and - buttons for number inputs
 function stepInput(inputId, stepValue) {
   const input = document.getElementById(inputId);
+  if (!input) return;
+  
   let currentValue = parseFloat(input.value) || 0;
-
   let newValue = currentValue + stepValue;
 
-  // Prevent going below 0 for physical measurements
   if (newValue < 0) {
     newValue = 0;
   }
 
   input.value = newValue;
 }
+const navbtn = document.querySelector(".nav-btn");
+const ctabtn = document.querySelector(".cta-btn");
+if (navbtn) {
+  navbtn.addEventListener("click", () => {
+    window.location.href = "bmi.html";
+  });
+}
+
+if (ctabtn) {
+  ctabtn.addEventListener("click", () => {
+    window.location.href = "bmi.html";
+  });
+}
+
+// ─── Reference Table Highlights ───
+function highlightCategoryRow(categoryLabel) {
+    const rows = document.querySelectorAll(".bmi-table tbody tr");
+    rows.forEach(row => {
+        row.classList.remove("highlight-blue", "highlight-green", "highlight-amber", "highlight-red");
+    });
+
+    const labelLower = categoryLabel.toLowerCase();
+    rows.forEach(row => {
+        const rowText = row.cells[1].textContent.trim().toLowerCase();
+        if (rowText === labelLower) {
+            if (labelLower.includes("underweight")) {
+                row.classList.add("highlight-blue");
+            } else if (labelLower.includes("normal")) {
+                row.classList.add("highlight-green");
+            } else if (labelLower.includes("overweight")) {
+                row.classList.add("highlight-amber");
+            } else if (labelLower.includes("obese")) {
+                row.classList.add("highlight-red");
+            }
+        }
+    });
+}
+
+// ─── History Tracker Functionality ───
+function saveToHistory(bmi, heightStr, weightStr, category) {
+    const history = JSON.parse(localStorage.getItem("bmi-history") || "[]");
+    const record = {
+        id: Date.now(),
+        timestamp: Date.now(),
+        bmi: bmi,
+        height: heightStr,
+        weight: weightStr,
+        category: category
+    };
+    history.push(record);
+    localStorage.setItem("bmi-history", JSON.stringify(history));
+    loadHistory();
+}
+
+function deleteRecord(id) {
+    let history = JSON.parse(localStorage.getItem("bmi-history") || "[]");
+    history = history.filter(r => r.id !== id);
+    localStorage.setItem("bmi-history", JSON.stringify(history));
+    loadHistory();
+}
+
+function loadHistory() {
+    const history = JSON.parse(localStorage.getItem("bmi-history") || "[]");
+    const emptyEl = document.getElementById("history-empty");
+    const tableWrapEl = document.getElementById("history-table-wrap");
+    const listEl = document.getElementById("history-list");
+    const clearBtn = document.getElementById("btn-clear-history");
+
+    updateChartFromHistory(history);
+
+    if (history.length === 0) {
+        emptyEl.classList.remove("hidden");
+        tableWrapEl.classList.add("hidden");
+        clearBtn.classList.add("hidden");
+        listEl.innerHTML = "";
+        return;
+    }
+
+    emptyEl.classList.add("hidden");
+    tableWrapEl.classList.remove("hidden");
+    clearBtn.classList.remove("hidden");
+
+    listEl.innerHTML = "";
+    history.forEach(record => {
+        const tr = document.createElement("tr");
+        
+        // Find category color dot/badge
+        const catObj = CATS.find(c => record.category.toLowerCase() === c.label.toLowerCase()) || { color: "var(--ink)", bg: "transparent" };
+        
+        const date = new Date(record.timestamp);
+        const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + 
+                        ' ' + 
+                        date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        
+        tr.innerHTML = `
+            <td>${dateStr}</td>
+            <td>${record.height}</td>
+            <td>${record.weight}</td>
+            <td><strong>${record.bmi.toFixed(1)}</strong></td>
+            <td><span class="category-badge" style="background: ${catObj.bg}; color: ${catObj.color}; margin-top: 0; display: inline-block;">${record.category}</span></td>
+            <td style="text-align: right;">
+                <button class="delete-record-btn" data-id="${record.id}" title="Delete record">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                        <line x1="10" y1="11" x2="10" y2="17"></line>
+                        <line x1="14" y1="11" x2="14" y2="17"></line>
+                    </svg>
+                </button>
+            </td>
+        `;
+        listEl.appendChild(tr);
+    });
+
+    listEl.querySelectorAll(".delete-record-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const id = parseInt(btn.getAttribute("data-id"));
+            deleteRecord(id);
+        });
+    });
+}
+
+function updateChartFromHistory(history) {
+    bmiChart.data.labels = [];
+    bmiChart.data.datasets[0].data = [];
+
+    history.forEach(record => {
+        const date = new Date(record.timestamp);
+        const label = date.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }) + 
+                      ' ' + 
+                      date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+        
+        bmiChart.data.labels.push(label);
+        bmiChart.data.datasets[0].data.push(record.bmi);
+    });
+
+    bmiChart.update();
+}
+
+// ─── Reset Button Handler ───
+document.getElementById("btn-reset").addEventListener("click", () => {
+    // 1. Clear form inputs
+    heightInp.value = "";
+    document.getElementById("height-ft").value = "";
+    document.getElementById("height-in").value = "";
+    weightInp.value = "";
+    document.getElementById("age").value = "";
+
+    // 2. Clear error message
+    clearError();
+
+    // 3. Hide calculated results & gauges
+    resultsEl.classList.add("hidden");
+    resultsEl.style.display = "";
+
+    rangeVisEl.classList.add("hidden");
+    rangeVisEl.style.display = "";
+
+    document.getElementById("bf-section").classList.add("hidden");
+    document.getElementById("bf-section").style.display = "";
+
+    // 4. Reset display values back to placeholders/defaults
+    document.getElementById("bmi-val").textContent = "—";
+    const badge = document.getElementById("cat-badge");
+    badge.textContent = "";
+    badge.style.background = "";
+    badge.style.color = "";
+
+    document.getElementById("healthy-range").textContent = "—";
+    document.getElementById("tip-text").textContent = "";
+
+    // 5. Reset gauge visuals
+    document.getElementById("bmi-ptr").style.left = "0%";
+    
+    document.getElementById("bf-pct").textContent = "—";
+    const bfBadge = document.getElementById("bf-badge");
+    bfBadge.textContent = "";
+    bfBadge.style.background = "";
+    bfBadge.style.color = "";
+    document.getElementById("bf-desc").textContent = "";
+    document.getElementById("bf-arc").style.strokeDashoffset = "326.73";
+
+    // 6. Remove table row highlights
+    const rows = document.querySelectorAll(".bmi-table tbody tr");
+    rows.forEach(row => {
+        row.classList.remove("highlight-blue", "highlight-green", "highlight-amber", "highlight-red");
+    });
+});
+
+// ─── Delete All History Handler ───
+document.getElementById("btn-clear-history").addEventListener("click", () => {
+    if (confirm("Are you sure you want to delete all calculation history?")) {
+        localStorage.removeItem("bmi-history");
+        loadHistory();
+    }
+});
+
+// ─── Initial History Load ───
+loadHistory();

@@ -198,6 +198,11 @@ body.dark-mode .site-header {
 body.dark-mode .advanced-fields {
     background-color: #1e293b !important;
     border-color: #334155 !important;
+    color: #f8fafc !important;
+}
+
+body.dark-mode .advanced-toggle {
+    color: #f8fafc !important;
 }
 
 body.dark-mode .advanced-fields .form-field label {
@@ -297,4 +302,24 @@ body.dark-mode .quick-action-btn i{
     color:#f8fafc !important;
 }
 
+/* ===== User Badge ===== */
+body.dark-mode .user-badge {
+    background: #334155 !important;
+    background-color: #334155 !important;
+    border-color: #475569 !important;
+    color: #f8fafc !important;
+}
 
+body.dark-mode .user-badge .user-avatar {
+    background-color: #475569 !important;
+    color: #f8fafc !important;
+}
+
+body.dark-mode .user-meta span {
+    color: #f8fafc !important;
+}
+
+body.dark-mode .user-badge #userBadgeName,
+body.dark-mode .user-badge #userBadgeRole {
+    color: #f8fafc !important;
+}

@@ -1,243 +1,685 @@
-<!DOCTYPE html>
-<html lang="en">
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+}
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+// =========================
+// DARK MODE
+// =========================
 
-  <title>Neon Digital Clock & Alarm Center</title>
+let isDarkMode =
+  localStorage.getItem("clockDarkMode") === "true";
 
-  <link rel="stylesheet" href="digitalclock.css" />
-  <link rel="icon" href="../favv.png" type="image/x-icon" />
+function applyDarkMode(enabled) {
+  isDarkMode = enabled;
 
-  <!-- Fonts Support for all premium themes -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Poppins:wght@300;400;500;600;700&family=Share+Tech+Mono&family=Audiowide&family=Syncopate:wght@700&display=swap"
-    rel="stylesheet"
-  />
-</head>
+  document.body.classList.toggle("dark-mode", enabled);
 
-<body>
+  const btn = document.getElementById("dark-mode-toggle");
 
-  <div class="background-glow" id="theme-glow"></div>
+  if (btn) {
+    btn.textContent = enabled ? "☀️" : "🌙";
+  }
 
-  <main class="clock-app">
+  localStorage.setItem("clockDarkMode", enabled);
+}
 
-    <!-- Live Status Top Bar -->
-    <div class="top-bar">
-      <div class="live-dot"></div>
-      <p>NEON CLOCK & ALARM NETWORK</p>
+function toggleDarkMode() {
+  applyDarkMode(!isDarkMode);
+}
+
+// =========================
+// CLOCK
+// =========================
+
+const hoursEl   = document.getElementById("hours");
+const minutesEl = document.getElementById("minutes");
+const secondsEl = document.getElementById("seconds");
+const ampmEl    = document.getElementById("ampm");
+const dayNameEl = document.getElementById("day-name");
+const fullDateEl = document.getElementById("full-date");
+const formatToggleBtn = document.getElementById("format-toggle");
+
+let activeAccent = localStorage.getItem("clockAccent") || "classic";
+function setAccentColor(accent) {
+  activeAccent = accent;
+  localStorage.setItem("clockAccent", accent);
+  document.body.classList.remove("classic-theme", "modern-theme", "futuristic-theme", "nebula-theme");
+  document.body.classList.add(`${accent}-theme`);
+  const label = document.getElementById("theme-label");
+  if (label) label.textContent = accent.toUpperCase();
+}
+
+const days = [
+  "Sunday","Monday","Tuesday",
+  "Wednesday","Thursday","Friday","Saturday"
+];
+
+let is24HourFormat =
+  localStorage.getItem("is24HourFormat") === "true";
+
+function updateClock() {
+  const now = new Date();
+
+  const h = now.getHours();
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+
+  const ampm = h >= 12 ? "PM" : "AM";
+
+  const displayHour = is24HourFormat ? h : (h % 12 || 12);
+
+  if (hoursEl)
+    hoursEl.textContent = String(displayHour).padStart(2, "0");
+
+  if (minutesEl)
+    minutesEl.textContent = String(m).padStart(2, "0");
+
+  if (secondsEl)
+    secondsEl.textContent = String(s).padStart(2, "0");
+
+  if (ampmEl)
+    ampmEl.textContent = is24HourFormat ? "" : ampm;
+
+  if (dayNameEl)
+    dayNameEl.textContent = days[now.getDay()];
+
+  if (fullDateEl)
+    fullDateEl.textContent = now.toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+}
+
+// =========================
+// FORMAT TOGGLE
+// =========================
+
+if (formatToggleBtn) {
+  formatToggleBtn.textContent = is24HourFormat ? "12H" : "24H";
+
+  formatToggleBtn.addEventListener("click", () => {
+    is24HourFormat = !is24HourFormat;
+
+    localStorage.setItem("is24HourFormat", is24HourFormat);
+
+    formatToggleBtn.textContent = is24HourFormat ? "12H" : "24H";
+
+    updateClock();
+    updateWorldClocks();
+  });
+}
+
+// =========================
+// WORLD CLOCKS
+// =========================
+
+const worldClockList = document.getElementById("world-clocks-list");
+
+const worldClocks = [
+  { city: "New York", timezone: "America/New_York" },
+  { city: "London",   timezone: "Europe/London"   },
+  { city: "Tokyo",    timezone: "Asia/Tokyo"       },
+];
+
+function renderWorldClocks() {
+  if (!worldClockList) return;
+
+  worldClockList.innerHTML = "";
+
+  worldClocks.forEach((clock) => {
+    const card = document.createElement("div");
+    card.className = "world-clock-card";
+    card.innerHTML = `
+      <h3>${clock.city}</h3>
+      <p class="world-time" data-tz="${clock.timezone}">00:00:00</p>
+    `;
+    worldClockList.appendChild(card);
+  });
+}
+
+function updateWorldClocks() {
+  document.querySelectorAll(".world-time").forEach((el) => {
+    const tz = el.dataset.tz;
+    el.textContent = new Date().toLocaleTimeString("en-US", {
+      timeZone: tz,
+      hour12: !is24HourFormat,
+    });
+  });
+}
+
+function toggleWorldClockModal() {
+  const modal = document.getElementById("world-clock-modal");
+  const list = document.getElementById("world-tz-options-list");
+  const search = document.getElementById("world-search-input");
+  if (!modal || !list) return;
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : ["Asia/Kolkata", "Europe/London", "America/New_York", "Asia/Tokyo"];
+  function renderOptions() {
+    list.replaceChildren();
+    const query = (search?.value || "").toLowerCase();
+    zones.filter(zone => zone.toLowerCase().includes(query)).slice(0, 100).forEach(zone => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = zone.replaceAll("_", " ");
+      button.addEventListener("click", () => {
+        if (!worldClocks.some(clock => clock.timezone === zone)) {
+          worldClocks.push({ city: zone.split("/").pop().replaceAll("_", " "), timezone: zone });
+          renderWorldClocks();
+          updateWorldClocks();
+        }
+        closeWorldClockModal();
+      });
+      list.appendChild(button);
+    });
+  }
+  if (search) { search.value = ""; search.oninput = renderOptions; }
+  renderOptions();
+  modal.classList.remove("hidden");
+}
+function closeWorldClockModal() {
+  document.getElementById("world-clock-modal")?.classList.add("hidden");
+}
+
+// =========================
+// POMODORO
+// =========================
+
+const pomodoroTimeEl   = document.getElementById("pomodoro-time");
+const pomodoroStatusEl = document.getElementById("pomodoro-status");
+
+let pomodoroSeconds    = 25 * 60;
+let pomodoroTimer      = null;
+let isPomodoroRunning  = false;
+
+function updatePomodoroDisplay() {
+  if (!pomodoroTimeEl) return;
+
+  const mins = Math.floor(pomodoroSeconds / 60);
+  const secs = pomodoroSeconds % 60;
+
+  document.querySelectorAll('[id="pomodoro-time"]').forEach(el => {
+    el.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  });
+}
+
+function startPomodoro() {
+  if (isPomodoroRunning) return;
+
+  isPomodoroRunning = true;
+
+  if (pomodoroStatusEl)
+    pomodoroStatusEl.textContent = "Focus Session Running";
+
+  pomodoroTimer = setInterval(() => {
+    pomodoroSeconds--;
+    updatePomodoroDisplay();
+
+    if (pomodoroSeconds <= 0) {
+      clearInterval(pomodoroTimer);
+      isPomodoroRunning = false;
+
+      if (pomodoroStatusEl)
+        pomodoroStatusEl.textContent = "Session Complete 🎉";
+    }
+  }, 1000);
+}
+
+function pausePomodoro() {
+  clearInterval(pomodoroTimer);
+  isPomodoroRunning = false;
+
+  if (pomodoroStatusEl)
+    pomodoroStatusEl.textContent = "Paused";
+}
+
+function resetPomodoro() {
+  clearInterval(pomodoroTimer);
+  isPomodoroRunning = false;
+  pomodoroSeconds = 25 * 60;
+
+  updatePomodoroDisplay();
+
+  if (pomodoroStatusEl)
+    pomodoroStatusEl.textContent = "Focus Session";
+}
+
+document.querySelectorAll('[id="start-pomodoro"]').forEach(el => el.addEventListener("click", startPomodoro));
+
+document.querySelectorAll('[id="pause-pomodoro"]').forEach(el => el.addEventListener("click", pausePomodoro));
+
+document.querySelectorAll('[id="reset-pomodoro"]').forEach(el => el.addEventListener("click", resetPomodoro));
+
+// =========================
+// ALARMS
+// =========================
+
+let alarms = JSON.parse(localStorage.getItem("clock_alarms")) || [];
+
+let ringingAlarm     = null;
+let triggeredAlarms  = new Set();
+let lastCheckedMinute = "";
+
+const alarmsList    = document.getElementById("alarms-list");
+const toast         = document.getElementById("toast");
+const alarmPopup    = document.getElementById("alarm-popup");
+const popupAlarmTime  = document.getElementById("popup-alarm-time");
+const popupAlarmLabel = document.getElementById("popup-alarm-label");
+
+// =========================
+// TOAST
+// =========================
+
+function showToast(message) {
+  if (!toast) return;
+
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2500);
+}
+
+// =========================
+// SAVE
+// =========================
+
+function saveAlarms() {
+  localStorage.setItem("clock_alarms", JSON.stringify(alarms));
+}
+
+// =========================
+// ADD ALARM
+// =========================
+
+function addNewAlarm() {
+  const timeInput   = document.getElementById("alarm-time");
+  const labelInput  = document.getElementById("alarm-label");
+  const snoozeInput = document.getElementById("alarm-snooze");
+
+  if (!timeInput?.value) {
+    showToast("Please select a time");
+    return;
+  }
+
+  const alarm = {
+    id: Date.now(),
+    time: timeInput.value,
+    label: labelInput.value || "Alarm",
+    enabled: true,
+    snooze: parseInt(snoozeInput?.value) || 5,
+  };
+
+  alarms.push(alarm);
+  saveAlarms();
+  renderAlarmsList();
+
+  timeInput.value  = "";
+  labelInput.value = "";
+
+  showToast("Alarm added");
+}
+
+// =========================
+// RENDER ALARMS
+// =========================
+
+function renderAlarmsList() {
+  if (!alarmsList) return;
+
+  if (alarms.length === 0) {
+    alarmsList.innerHTML = "<p>No alarms yet.</p>";
+    return;
+  }
+
+  alarmsList.innerHTML = alarms.map((alarm) => `
+    <div class="alarm-item">
+      <div>
+        <strong>${alarm.time}</strong>
+        <p>${escapeText(alarm.label)}</p>
+      </div>
+      <button class="btn btn-danger" onclick="deleteAlarm(${alarm.id})">
+        Delete
+      </button>
     </div>
+  `).join("");
+}
 
-    <!-- Main Clock Card -->
-    <div class="clock-card" id="main-clock-card">
-      <div class="theme-badge" id="theme-label">
-        CLASSIC MODE
-      </div>
+// =========================
+// DELETE
+// =========================
 
-      <h1 id="day-name">Wednesday</h1>
-      <p id="full-date">20 May 2026</p>
+function deleteAlarm(id) {
+  alarms = alarms.filter((alarm) => alarm.id !== id);
+  saveAlarms();
+  renderAlarmsList();
+  showToast("Alarm deleted");
+}
 
-      <div class="clock-time">
-        <span id="hours">12</span>
-        <span class="colon">:</span>
-        <span id="minutes">00</span>
-        <span class="colon">:</span>
-        <span id="seconds">00</span>
-        <span id="ampm" class="ampm">PM</span>
-      </div>
+// =========================
+// CLEAR ALL
+// =========================
 
-      <div class="bottom-info">
-        <div class="info-box">
-          <span class="info-title">Primary Timezone</span>
-          <span id="timezone-label">Local Time</span>
-        </div>
+function clearAllAlarms() {
+  alarms = [];
+  saveAlarms();
+  renderAlarmsList();
+  showToast("All alarms cleared");
+}
 
-        <div class="info-box">
-          <span class="info-title">Alarms Active</span>
-          <span id="alarm-status">None Active</span>
-        </div>
-      </div>
+// =========================
+// CHECK ALARMS
+// =========================
+
+function checkAlarms() {
+  const now = new Date();
+
+  const currentTime =
+    `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  if (currentTime !== lastCheckedMinute) {
+    triggeredAlarms   = new Set();
+    lastCheckedMinute = currentTime;
+  }
+
+  alarms.forEach((alarm) => {
+    if (!alarm.enabled) return;
+
+    if (alarm.time === currentTime && !triggeredAlarms.has(alarm.id)) {
+      triggeredAlarms.add(alarm.id);
+      triggerAlarm(alarm);
+    }
+  });
+}
+
+// =========================
+// TRIGGER
+// =========================
+
+function triggerAlarm(alarm) {
+  ringingAlarm = alarm;
+
+  if (popupAlarmTime)  popupAlarmTime.textContent  = alarm.time;
+  if (popupAlarmLabel) popupAlarmLabel.textContent = alarm.label;
+  if (alarmPopup)      alarmPopup.classList.remove("hidden");
+
+  showToast(`Alarm: ${alarm.label}`);
+  playAlarmSound();
+}
+
+// =========================
+// AUDIO
+// =========================
+
+function playAlarmSound() {
+  const audio = document.getElementById("alarm-sound");
+  if (audio) {
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+}
+
+function stopActiveAlarm() {
+  const audio = document.getElementById("alarm-sound");
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
+  }
+
+  if (alarmPopup) alarmPopup.classList.add("hidden");
+
+  ringingAlarm = null;
+}
+
+function snoozeActiveAlarm() {
+  if (!ringingAlarm) return;
+  const alarm = ringingAlarm;
+  stopActiveAlarm();
+  setTimeout(() => {
+    if (alarms.some(item => item.id === alarm.id && item.enabled)) triggerAlarm(alarm);
+  }, (alarm.snooze || 5) * 60000);
+  showToast("Alarm snoozed");
+}
+
+document.getElementById("add-alarm-btn")
+  ?.addEventListener("click", addNewAlarm);
+
+document.getElementById("clear-all-btn")
+  ?.addEventListener("click", clearAllAlarms);
+
+// =========================
+// HISTORY
+// =========================
+
+let historyLogs =
+  JSON.parse(localStorage.getItem("clock_historyLogs")) || [];
+
+function addHistoryLog(message) {
+  historyLogs.unshift({
+    text: message,
+    time: new Date().toLocaleString(),
+  });
+
+  localStorage.setItem("clock_historyLogs", JSON.stringify(historyLogs));
+}
+
+function renderHistoryLogs() {
+  const container = document.getElementById("history-logs");
+  if (!container) return;
+
+  if (historyLogs.length === 0) {
+    container.innerHTML = `<div class="log-entry">No history available.</div>`;
+    return;
+  }
+
+  container.innerHTML = historyLogs.map((log) => `
+    <div class="log-entry">
+      <div class="log-time">${escapeText(log.time || "")}</div>
+      <div class="log-text">${escapeText(log.text)}</div>
     </div>
+  `).join("");
+}
 
-    <!-- World Clocks Section -->
-    <div class="world-clocks-section">
-      <div class="section-header">
-        <h2>🌍 World Clocks</h2>
-        <button class="add-world-btn" onclick="toggleWorldClockModal()">
-          <span>+ Add Clock</span>
-        </button>
-      </div>
-      <div class="world-clocks-grid" id="world-clocks-list">
-        <!-- World clock cards will be rendered dynamically here -->
-      </div>
-    </div>
+function toggleHistoryLogs() {
+  const logs    = document.getElementById("history-logs");
+  const chevron = document.getElementById("history-chevron");
 
-    <!-- Control Center Panel -->
-    <div class="controls-container">
+  if (!logs) return;
 
-      <!-- Theme Selector Buttons -->
-      <div class="theme-group">
-        <label class="control-label">Select Visual Theme</label>
-        <div class="theme-buttons">
-          <button class="theme-btn classic-btn active" onclick="setTheme('classic')">
-            Classic Green
-          </button>
-          <button class="theme-btn modern-btn" onclick="setTheme('modern')">
-            Modern Blue
-          </button>
-          <button class="theme-btn futuristic-btn" onclick="setTheme('futuristic')">
-            Neon Cyber
-          </button>
-          <button class="theme-btn nebula-btn" onclick="setTheme('nebula')">
-            Nebula Violet
-          </button>
+  logs.classList.toggle("hidden");
+
+  if (chevron) {
+    chevron.style.transform = logs.classList.contains("hidden")
+      ? "rotate(0deg)"
+      : "rotate(180deg)";
+  }
+}
+
+/* ================= STOPWATCH ================= */
+
+let stopwatchRunning = false;
+let stopwatchStartTime = 0;
+let stopwatchElapsed = 0;
+let stopwatchAnimationFrame = null;
+let stopwatchLaps = [];
+
+function formatStopwatch(ms) {
+  const hours = Math.floor(ms / 3600000);
+  const minutes = Math.floor((ms % 3600000) / 60000);
+  const seconds = Math.floor((ms % 60000) / 1000);
+  const milliseconds = Math.floor(ms % 1000);
+
+  return (
+    String(hours).padStart(2, "0") +
+    ":" +
+    String(minutes).padStart(2, "0") +
+    ":" +
+    String(seconds).padStart(2, "0") +
+    "." +
+    String(milliseconds).padStart(3, "0")
+  );
+}
+
+function updateStopwatch() {
+  if (!stopwatchRunning) return;
+
+  stopwatchElapsed =
+    performance.now() - stopwatchStartTime;
+
+  const display =
+    document.getElementById("stopwatch-time");
+
+  if (display) {
+    display.textContent =
+      formatStopwatch(stopwatchElapsed);
+  }
+
+  stopwatchAnimationFrame =
+    requestAnimationFrame(updateStopwatch);
+}
+
+function startPauseStopwatch() {
+  const startBtn =
+    document.getElementById("start-stopwatch");
+
+  if (!stopwatchRunning) {
+    stopwatchRunning = true;
+
+    stopwatchStartTime =
+      performance.now() - stopwatchElapsed;
+
+    updateStopwatch();
+
+    if (startBtn) {
+      startBtn.textContent = "Pause";
+    }
+  } else {
+    stopwatchRunning = false;
+
+    cancelAnimationFrame(
+      stopwatchAnimationFrame
+    );
+
+    if (startBtn) {
+      startBtn.textContent = "Start";
+    }
+  }
+}
+
+function recordLap() {
+  if (!stopwatchRunning) return;
+
+  stopwatchLaps.push(stopwatchElapsed);
+
+  renderLaps();
+}
+
+function resetStopwatch() {
+  stopwatchRunning = false;
+
+  cancelAnimationFrame(
+    stopwatchAnimationFrame
+  );
+
+  stopwatchElapsed = 0;
+  stopwatchLaps = [];
+
+  const display =
+    document.getElementById("stopwatch-time");
+
+  if (display) {
+    display.textContent = "00:00:00.000";
+  }
+
+  const startBtn =
+    document.getElementById("start-stopwatch");
+
+  if (startBtn) {
+    startBtn.textContent = "Start";
+  }
+
+  renderLaps();
+}
+
+function renderLaps() {
+  const container =
+    document.getElementById("laps-container");
+
+  if (!container) return;
+
+  if (stopwatchLaps.length === 0) {
+    container.innerHTML =
+      '<p class="empty-state">No laps recorded.</p>';
+    return;
+  }
+
+  const fastest =
+    Math.min(...stopwatchLaps);
+
+  const slowest =
+    Math.max(...stopwatchLaps);
+
+  container.innerHTML = stopwatchLaps
+    .map((lap, index) => {
+      let badge = "";
+
+      if (
+        lap === fastest &&
+        stopwatchLaps.length > 1
+      ) {
+        badge = " ⭐ Fastest";
+      }
+
+      if (
+        lap === slowest &&
+        stopwatchLaps.length > 1
+      ) {
+        badge = " 🐢 Slowest";
+      }
+
+      return `
+        <div class="lap-item">
+          <span>Lap ${index + 1}${badge}</span>
+          <span>${formatStopwatch(lap)}</span>
         </div>
-      </div>
+      `;
+    })
+    .reverse()
+    .join("");
+}
 
-      <!-- Custom Searchable Timezone Dropdown -->
-      <div class="select-group">
-        <label class="control-label">Search & Set Primary Timezone</label>
-        <div class="custom-select-wrapper" id="primary-timezone-wrapper">
-          <div class="custom-select-trigger" onclick="toggleTimezoneDropdown(event)">
-            <span id="selected-tz-display">Local Time</span>
-            <div class="arrow"></div>
-          </div>
-          <div class="custom-options-container hidden" id="tz-options-container" onclick="event.stopPropagation()">
-            <input type="text" class="timezone-search" id="tz-search-input" placeholder="Type city or region (e.g. London)..." oninput="filterTimezones()" />
-            <div class="custom-options" id="tz-options-list">
-              <!-- Dynamically populated timezone choices -->
-            </div>
-          </div>
-        </div>
-      </div>
+// =========================
+// INIT — single DOMContentLoaded
+// =========================
 
-      <!-- Advanced Alarms Control Center -->
-      <div class="alarm-section">
-        <button class="alarm-toggle-btn" id="alarm-section-toggle" onclick="toggleAlarmSection()">
-          <b>🔔 Manage Alarms</b>
-        </button>
+document.addEventListener("DOMContentLoaded", () => {
+  // dark mode
+  applyDarkMode(isDarkMode);
 
-        <div class="alarm-controls hidden" id="alarm-controls">
-          <div class="alarm-input-card">
-            <h3>Set New Alarm</h3>
-            
-            <div class="input-row">
-              <div class="input-field">
-                <label>Alarm Time</label>
-                <input type="time" id="alarm-time" required />
-              </div>
-              <div class="input-field">
-                <label>Label</label>
-                <input type="text" id="alarm-label" placeholder="e.g. Gym, Wake Up" />
-              </div>
-            </div>
+  // clock
+  updateClock();
 
-            <div class="input-row">
-              <div class="input-field">
-                <label>Alarm Tone</label>
-                <select id="alarm-tone">
-                  <option value="classic">Classic Digital Beep</option>
-                  <option value="cyber">Cyber Synth Pulse</option>
-                  <option value="retro">Retro Chiptune</option>
-                  <option value="mp3">Standard Tone (MP3)</option>
-                </select>
-              </div>
-              <div class="input-field">
-                <label>Snooze Interval</label>
-                <select id="alarm-snooze">
-                  <option value="5">5 Minutes</option>
-                  <option value="10">10 Minutes</option>
-                  <option value="15">15 Minutes</option>
-                </select>
-              </div>
-            </div>
+  // world clocks
+  renderWorldClocks();
+  updateWorldClocks();
 
-            <div class="alarm-actions">
-              <button onclick="addNewAlarm()" class="confirm-btn">
-                Add Alarm
-              </button>
-              <button onclick="clearAllAlarms()" class="clear-btn">
-                Clear All
-              </button>
-            </div>
-          </div>
+  // pomodoro
+  updatePomodoroDisplay();
 
-          <!-- Alarms List Container -->
-          <div class="alarms-list-container">
-            <h3>Your Alarms</h3>
-            <div class="alarms-list" id="alarms-list">
-              <p class="empty-list-placeholder">No alarms set. Add one above!</p>
-            </div>
-          </div>
+  // alarms
+  renderAlarmsList();
 
-          <!-- Alarm History Logs Section -->
-          <div class="alarm-history-container">
-            <div class="history-header" onclick="toggleHistoryLogs()">
-              <h3>Alarm History Logs</h3>
-              <span class="chevron" id="history-chevron">▼</span>
-            </div>
-            <div class="history-logs hidden" id="history-logs">
-              <!-- Logs appended dynamically -->
-              <p class="empty-logs-placeholder">History is currently empty.</p>
-            </div>
-          </div>
+  setAccentColor(activeAccent);
+  document.getElementById("start-stopwatch")?.addEventListener("click", startPauseStopwatch);
+  document.getElementById("lap-stopwatch")?.addEventListener("click", recordLap);
+  document.getElementById("reset-stopwatch")?.addEventListener("click", resetStopwatch);
+  // history
+  renderHistoryLogs();
 
-        </div>
-      </div>
-
-    </div>
-
-  </main>
-
-  <!-- World Clock Timezone Picker Modal -->
-  <div id="world-clock-modal" class="world-modal hidden" onclick="closeWorldClockModal()">
-    <div class="world-modal-card" onclick="event.stopPropagation()">
-      <div class="world-modal-header">
-        <h3>Add Secondary Clock</h3>
-        <button class="close-modal-btn" onclick="closeWorldClockModal()">&times;</button>
-      </div>
-      <div class="world-modal-body">
-        <label>Select Timezone to Add</label>
-        <input type="text" class="timezone-search" id="world-search-input" placeholder="Type city or region to search..." oninput="filterWorldTimezones()" />
-        <div class="world-tz-options" id="world-tz-options-list">
-          <!-- Dynamically populated world timezone choices -->
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Smooth Toast Notification System -->
-  <div id="toast" class="toast">
-    Alarm Set Successfully
-  </div>
-
-  <!-- Alarm Ringing Overlay Popup -->
-  <div id="alarm-popup" class="alarm-popup hidden">
-    <div class="popup-card">
-      <div class="ringing-icon">⏰</div>
-      <h2 id="popup-alarm-title">Alarm Ringing!</h2>
-      <p id="popup-alarm-time">00:00 AM</p>
-      <p id="popup-alarm-label">Your alarm is ready.</p>
-
-      <div class="popup-actions">
-        <button onclick="snoozeActiveAlarm()" class="snooze-popup-btn">
-          Snooze
-        </button>
-        <button onclick="stopActiveAlarm()" class="stop-popup-btn">
-          Stop Alarm
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Audio Fallback -->
-  <audio id="alarm-sound" src="alarm.mp3"></audio>
-
-  <!-- Script Load -->
-  <script src="digitalclock.js"></script>
-
-</body>
-</html>
+  // single interval for everything
+  setInterval(() => {
+    updateClock();
+    updateWorldClocks();
+    checkAlarms();
+  }, 1000);
+});
