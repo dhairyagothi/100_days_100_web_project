@@ -1,3 +1,7 @@
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
+}
+
 // =========================
 // DARK MODE
 // =========================
@@ -35,54 +39,16 @@ const dayNameEl = document.getElementById("day-name");
 const fullDateEl = document.getElementById("full-date");
 const formatToggleBtn = document.getElementById("format-toggle");
 
-const minutesEl =
-  document.getElementById("minutes");
-
-const secondsEl =
-  document.getElementById("seconds");
-
-
-const ampmEl =
-  document.getElementById("ampm");
-
-const dayNameEl =
-  document.getElementById("day-name");
-
-const fullDateEl =
-  document.getElementById("full-date");
-
-    updateClock();
-    tickWorldClocks();
-  });
-document
-  .getElementById("start-stopwatch")
-  ?.addEventListener("click", startPauseStopwatch);
-
-document
-  .getElementById("lap-stopwatch")
-  ?.addEventListener("click", recordLap);
-
-document
-  .getElementById("reset-stopwatch")
-  ?.addEventListener("click", resetStopwatch);
-
-});
-
-// ================= ACCENT COLOR =================
+let activeAccent = localStorage.getItem("clockAccent") || "classic";
 function setAccentColor(accent) {
   activeAccent = accent;
   localStorage.setItem("clockAccent", accent);
+  document.body.classList.remove("classic-theme", "modern-theme", "futuristic-theme", "nebula-theme");
+  document.body.classList.add(`${accent}-theme`);
+  const label = document.getElementById("theme-label");
+  if (label) label.textContent = accent.toUpperCase();
+}
 
-  // Remove only manual accent classes, keep time-based theme class
-  document.body.classList.remove(
-    "classic-theme",
-    "modern-theme",
-    "futuristic-theme",
-    "nebula-theme",
-const formatToggleBtn =
-  document.getElementById(
-    "format-toggle"
-  );
 const days = [
   "Sunday","Monday","Tuesday",
   "Wednesday","Thursday","Friday","Saturday"
@@ -118,7 +84,7 @@ function updateClock() {
     dayNameEl.textContent = days[now.getDay()];
 
   if (fullDateEl)
-    fullDateEl.textContent = now.toLocaleDateString("en-US", {
+    fullDateEl.textContent = now.toLocaleDateString("en-GB", {
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -140,6 +106,7 @@ if (formatToggleBtn) {
     formatToggleBtn.textContent = is24HourFormat ? "12H" : "24H";
 
     updateClock();
+    updateWorldClocks();
   });
 }
 
@@ -182,7 +149,35 @@ function updateWorldClocks() {
 }
 
 function toggleWorldClockModal() {
-  alert("World Clock Modal not added yet.");
+  const modal = document.getElementById("world-clock-modal");
+  const list = document.getElementById("world-tz-options-list");
+  const search = document.getElementById("world-search-input");
+  if (!modal || !list) return;
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : ["Asia/Kolkata", "Europe/London", "America/New_York", "Asia/Tokyo"];
+  function renderOptions() {
+    list.replaceChildren();
+    const query = (search?.value || "").toLowerCase();
+    zones.filter(zone => zone.toLowerCase().includes(query)).slice(0, 100).forEach(zone => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = zone.replaceAll("_", " ");
+      button.addEventListener("click", () => {
+        if (!worldClocks.some(clock => clock.timezone === zone)) {
+          worldClocks.push({ city: zone.split("/").pop().replaceAll("_", " "), timezone: zone });
+          renderWorldClocks();
+          updateWorldClocks();
+        }
+        closeWorldClockModal();
+      });
+      list.appendChild(button);
+    });
+  }
+  if (search) { search.value = ""; search.oninput = renderOptions; }
+  renderOptions();
+  modal.classList.remove("hidden");
+}
+function closeWorldClockModal() {
+  document.getElementById("world-clock-modal")?.classList.add("hidden");
 }
 
 // =========================
@@ -202,8 +197,9 @@ function updatePomodoroDisplay() {
   const mins = Math.floor(pomodoroSeconds / 60);
   const secs = pomodoroSeconds % 60;
 
-  pomodoroTimeEl.textContent =
-    `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  document.querySelectorAll('[id="pomodoro-time"]').forEach(el => {
+    el.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  });
 }
 
 function startPomodoro() {
@@ -247,14 +243,11 @@ function resetPomodoro() {
     pomodoroStatusEl.textContent = "Focus Session";
 }
 
-document.getElementById("start-pomodoro")
-  ?.addEventListener("click", startPomodoro);
+document.querySelectorAll('[id="start-pomodoro"]').forEach(el => el.addEventListener("click", startPomodoro));
 
-document.getElementById("pause-pomodoro")
-  ?.addEventListener("click", pausePomodoro);
+document.querySelectorAll('[id="pause-pomodoro"]').forEach(el => el.addEventListener("click", pausePomodoro));
 
-document.getElementById("reset-pomodoro")
-  ?.addEventListener("click", resetPomodoro);
+document.querySelectorAll('[id="reset-pomodoro"]').forEach(el => el.addEventListener("click", resetPomodoro));
 
 // =========================
 // ALARMS
@@ -314,7 +307,7 @@ function addNewAlarm() {
     time: timeInput.value,
     label: labelInput.value || "Alarm",
     enabled: true,
-    snooze: parseInt(snoozeInput.value) || 5,
+    snooze: parseInt(snoozeInput?.value) || 5,
   };
 
   alarms.push(alarm);
@@ -343,7 +336,7 @@ function renderAlarmsList() {
     <div class="alarm-item">
       <div>
         <strong>${alarm.time}</strong>
-        <p>${alarm.label}</p>
+        <p>${escapeText(alarm.label)}</p>
       </div>
       <button class="btn btn-danger" onclick="deleteAlarm(${alarm.id})">
         Delete
@@ -422,7 +415,7 @@ function playAlarmSound() {
   const audio = document.getElementById("alarm-sound");
   if (audio) {
     audio.currentTime = 0;
-    audio.play();
+    audio.play().catch(() => {});
   }
 }
 
@@ -439,7 +432,12 @@ function stopActiveAlarm() {
 }
 
 function snoozeActiveAlarm() {
+  if (!ringingAlarm) return;
+  const alarm = ringingAlarm;
   stopActiveAlarm();
+  setTimeout(() => {
+    if (alarms.some(item => item.id === alarm.id && item.enabled)) triggerAlarm(alarm);
+  }, (alarm.snooze || 5) * 60000);
   showToast("Alarm snoozed");
 }
 
@@ -476,8 +474,8 @@ function renderHistoryLogs() {
 
   container.innerHTML = historyLogs.map((log) => `
     <div class="log-entry">
-      <div class="log-time">${log.time || ""}</div>
-      <div class="log-text">${log.text}</div>
+      <div class="log-time">${escapeText(log.time || "")}</div>
+      <div class="log-text">${escapeText(log.text)}</div>
     </div>
   `).join("");
 }
@@ -497,33 +495,6 @@ function toggleHistoryLogs() {
   }
 }
 
-// =========================
-// INIT — single DOMContentLoaded
-// =========================
-
-document.addEventListener("DOMContentLoaded", () => {
-  // dark mode
-  applyDarkMode(isDarkMode);
-
-  // clock
-  updateClock();
-
-  // world clocks
-  renderWorldClocks();
-  updateWorldClocks();
-
-  // pomodoro
-  updatePomodoroDisplay();
-
-  // alarms
-  renderAlarmsList();
-
-      </div>
-    `
-        )
-        .join("");
-  }
-}
 /* ================= STOPWATCH ================= */
 
 let stopwatchRunning = false;
@@ -677,32 +648,31 @@ function renderLaps() {
     .join("");
 }
 
-  function toggleHistoryLogs() {
-    const logs =
-      document.getElementById(
-        "history-logs"
-      );
+// =========================
+// INIT — single DOMContentLoaded
+// =========================
 
-    const chevron =
-      document.getElementById(
-        "history-chevron"
-      );
+document.addEventListener("DOMContentLoaded", () => {
+  // dark mode
+  applyDarkMode(isDarkMode);
 
-    if (!logs) return;
+  // clock
+  updateClock();
 
-    logs.classList.toggle(
-      "hidden"
-    );
+  // world clocks
+  renderWorldClocks();
+  updateWorldClocks();
 
-    if (chevron) {
-      chevron.style.transform =
-        logs.classList.contains(
-          "hidden"
-        )
-          ? "rotate(0deg)"
-          : "rotate(180deg)";
-    }
-  }
+  // pomodoro
+  updatePomodoroDisplay();
+
+  // alarms
+  renderAlarmsList();
+
+  setAccentColor(activeAccent);
+  document.getElementById("start-stopwatch")?.addEventListener("click", startPauseStopwatch);
+  document.getElementById("lap-stopwatch")?.addEventListener("click", recordLap);
+  document.getElementById("reset-stopwatch")?.addEventListener("click", resetStopwatch);
   // history
   renderHistoryLogs();
 
@@ -713,4 +683,3 @@ function renderLaps() {
     checkAlarms();
   }, 1000);
 });
-
