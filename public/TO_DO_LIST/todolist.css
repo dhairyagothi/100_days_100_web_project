@@ -852,6 +852,7 @@ main {
    10. TASK INPUT FORM
    ============================================================ */
 .input-panel {
+  margin-top: 15px;
   width: 100%;
   background: var(--hero-tint);
   border: 1px solid var(--glass-border);
@@ -862,6 +863,29 @@ main {
   box-shadow: var(--glass-shadow);
   transition: background var(--transition), border-color var(--transition);
 }
+
+
+/* Task form layout */
+.input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+
+.task-input-wrapper {
+  position: relative;
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+.task-input {
+  width: 100%;
+  height: 50px;
+  box-sizing: border-box;
+}
+
 
 /* Kanban input row */
 .kanban-input-row {
@@ -1227,18 +1251,25 @@ input[type="date"].input-select {
 /* ============================================================
    12. KANBAN BOARD
    ============================================================ */
+
 .kanban-wrapper-board {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
   width: 100%;
+  max-width: none;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .kanban-column-track {
+  width: 100%;
+  min-width: 0;
   min-height: 550px;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 
 .kanban-column-header {
@@ -2503,3 +2534,4 @@ body.theme7 .toast-popup {
     width: 100%;
   }
 }
+
